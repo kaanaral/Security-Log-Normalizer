@@ -29,7 +29,7 @@ class SSHEvent(SecurityEvent):
     
     def __str__(self):
         return f" - {self.timestamp:<24} | src_ip: {self.src_ip:<13} | type: {self.event_type:<8} | user:{self.user:<11} " \
-        f"| status: {self.status:<27} | fails: {self.count:<11} | severity: {self.find_severity()}"
+        f"| status: {self.status:<27} | fails: {self.count:<7} | severity: {self.find_severity()}"
         
     @classmethod
     def from_line(cls, line: str):
@@ -110,8 +110,8 @@ class FirewallEvent(SecurityEvent):
         self.stream = stream
 
     def __str__(self):
-        return f" - {self.timestamp:<25}| src_ip: {self.src_ip:<14}| type: {self.event_type:<7} | src_port: {self.src_port:<7}| dst_ip: {self.dst_ip:<28}| dst_port: {self.dst_port:<9}" \
-        f"| stream: {self.stream:<15} | status: {self.action}| Fails: {self.count:<3}| severity: {self.find_severity()}"
+        return f" - {self.timestamp:<25}| src_ip: {self.src_ip:<14}| type: {self.event_type:<7} | src_port: {self.src_port:<7}| dst_ip: {self.dst_ip:<28}| dst_port: {self.dst_port:<5}" \
+        f"| stream: {self.stream} | status: {self.action}| Fails: {self.count:<3}| severity: {self.find_severity()}"
     
     @classmethod
     def from_line(cls, line: str):
@@ -214,7 +214,7 @@ class WebEvent(SecurityEvent):
 
     def __str__(self):
         return f" - {self.timestamp:<24} | src_ip: {self.src_ip:<13} | type: {self.event_type:<8} | method: {self.method:<8} | endpoint: {self.endpoint:<25} "\
-        f"| status: {self.status:<10} | User-agent: {self.user_agent:<12} | Fails: {self.count} | severity: {self.find_severity()}"
+        f"| status: {self.status:<6} | User-agent: {self.user_agent} | Fails: {self.count} | severity: {self.find_severity()}"
 
     @classmethod
     def from_line(cls, line: str):
