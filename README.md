@@ -29,7 +29,7 @@ A small Python tool that reads **SSH, firewall and web server logs**, turns each
 2. Each line goes to `from_line()` of the matching class (regex + string split).
 3. `failed_attempts()` / `failed_requests()` count failures per source IP.
 4. `find_severity()` gives each event a score.
-5. Events are sorted by score (high → low), printed, and saved as JSON.
+5. Events are sorted by score (high → low), printed to terminal, and saved as JSON.
 
 ## Supported Log Formats
 
