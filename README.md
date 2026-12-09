@@ -1,6 +1,6 @@
 # Security Log Analyzer
 
-A small Python tool that reads **SSH, firewall and web server logs**, turns each line into an event object, gives it a **severity score**, and shows the most dangerous events first. Built to understand how core of SIEW systems work.
+A small Python tool that reads **SSH, firewall and web server logs**, turns each line into an event object, gives it a **severity score**, and shows the most dangerous events first. Built to understand how core of SIEM solutions work.
 
 ## Features
 
