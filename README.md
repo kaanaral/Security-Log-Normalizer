@@ -100,15 +100,3 @@ The last line (`True`) means the data saved to `file.json` and loaded back is id
 
 - Python 3.8+
 - No external libraries (uses only `re` and `json`)
-
-## Possible Improvements
-
-- Time-window based counting (e.g. 5 failures in 1 minute)
-- Command-line arguments for file paths
-- CSV / HTML report export
-- Unit tests for each `from_line()` parser
-- Config file for severity thresholds
-
-## Author
-
-Kaan Aral — [GitHub](https://github.com/kaanaral)
