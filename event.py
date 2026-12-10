@@ -2,69 +2,31 @@ import json
 
 from manager import FirewallEvent, SecurityEvent, SSHEvent, WebEvent
 
-AUTH = "auth.log"
-FIREWALL = "firewall.log"
-WEB = "access.log"
-
+sources = [("auth.log", SSHEvent), ("firewall.log", FirewallEvent), ("access.log", WebEvent)]
 
 class EventManager:
     def __init__(self):
         self.all_events = []
 
-    def ssh(self):
-        event_list = []
-        try: 
-            with open(AUTH, "r") as f:
-                data = f.read()
+    def load(self, sources):
+        for file, cls in sources:
+            event_list = []
+            try: 
+                with open(file, "r") as f:
+                    data = f.read()
+            except FileNotFoundError:
+                print(f"File {file} not found.")
+                continue
             for line in data.splitlines():
                 if not line.strip():
                     continue
                 try:
-                    event_list.append(SSHEvent.from_line(line))
+                    event_list.append(cls.from_line(line))
                 except (IndexError, ValueError):
                     print(f"Skipping bad line: {line}")
-        except FileNotFoundError:
-            print(f"File {AUTH} not found.")
-
-        SSHEvent.failed_attempts(event_list)
-        self.all_events.extend(event_list)
-
-    def firewall(self):
-        event_list = []
-        try:
-            with open(FIREWALL, "r") as f:
-                data = f.read()
-            for line in data.splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    event_list.append(FirewallEvent.from_line(line))
-                except (IndexError, ValueError):
-                    print(f"Skipping bad line: {line}")
-
-            FirewallEvent.failed_requests(event_list)
+        
+            cls.count_failures(event_list)
             self.all_events.extend(event_list)
-        except FileNotFoundError:
-            print(f"File {FIREWALL} not found.")
-
-    def web(self):
-        event_list = []
-        try:
-            with open(WEB, "r") as f:
-                data = f.read()
-            for line in data.splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    event_list.append(WebEvent.from_line(line))
-                except (IndexError, ValueError):
-                    print(f"Skipping bad line: {line}")
-
-            WebEvent.failed_requests(event_list)
-            self.all_events.extend(event_list)
-
-        except FileNotFoundError:
-            print(f"File {WEB} not found.")
 
     def prepare(self):
         return sorted(self.all_events, key=lambda e: e.find_severity(), reverse=True)
@@ -101,9 +63,7 @@ class EventManager:
 
 if __name__ == "__main__":
     manager = EventManager()
-    manager.ssh()
-    manager.firewall()
-    manager.web()
+    manager.load(sources)
     manager.show()
     manager.save_to_json()
     loaded = manager.from_json()
