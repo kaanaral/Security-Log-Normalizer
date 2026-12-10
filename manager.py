@@ -9,11 +9,15 @@ class SecurityEvent:
         self.event_type = event_type
         self.count = count
 
+    @classmethod
+    def count_failures(cls, event_list):
+        raise NotImplementedError("All subclasses must define their own count_failures() function.")
+    
     def find_severity(self):
-        raise NotImplementedError("All subclasses must define their own find_severity() func.")
+        raise NotImplementedError("All subclasses must define their own find_severity() function.")
 
     def to_dict(self):
-        raise NotImplementedError("All subclasses must define their own to_dict() func.")
+        raise NotImplementedError("All subclasses must define their own to_dict() function.")
 
     @classmethod
     def from_dict(cls, data):
@@ -58,7 +62,7 @@ class SSHEvent(SecurityEvent):
         return cls(timestamp, ip, user, status, count)
 
     @classmethod
-    def failed_attempts(cls, event_list):
+    def count_failures(cls, event_list):
         ip_counter = {}
 
         for event in event_list:
@@ -157,7 +161,7 @@ class FirewallEvent(SecurityEvent):
         )
 
     @classmethod
-    def failed_requests(cls, event_list):
+    def count_failures(cls, event_list):
         ip_counter = {}
         for event in event_list:
             if event.action in ("DROP", "DENY"):
@@ -250,7 +254,7 @@ class WebEvent(SecurityEvent):
         )
 
     @classmethod
-    def failed_requests(cls, event_list):
+    def count_failures(cls, event_list):
         ip_counter = {}
         for event in event_list:
             if event.status in ("403", "401", "405", "429"):
