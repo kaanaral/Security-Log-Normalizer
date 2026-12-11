@@ -9,15 +9,27 @@ class SecurityEvent:
         self.event_type = event_type
         self.count = count
 
+    def is_failure(self):
+        raise NotImplementedError("Subclasses must deifne is_failure().")
     @classmethod
     def count_failures(cls, event_list):
-        raise NotImplementedError("All subclasses must define their own count_failures() function.")
+        ip_counter = {}
+
+        for event in event_list:
+            if event.is_failure():
+                ip = event.src_ip
+                # Search ip If exists, add 1 to its count(value)
+                # else start ip's value from 0 and add 1
+                ip_counter[ip] = ip_counter.get(ip, 0) + 1
+                event.count = ip_counter[ip]
+            else:
+                event.count = 0
     
     def find_severity(self):
-        raise NotImplementedError("All subclasses must define their own find_severity() function.")
+        raise NotImplementedError("Subclasses must define find_severity()")
 
     def to_dict(self):
-        raise NotImplementedError("All subclasses must define their own to_dict() function.")
+        raise NotImplementedError("Subclasses must define to_dict()")
 
     @classmethod
     def from_dict(cls, data):
@@ -26,54 +38,40 @@ class SecurityEvent:
             
 
 class SSHEvent(SecurityEvent):
-    def __init__(self, timestamp, src_ip, user, status, count):
+    def __init__(self, timestamp, src_ip, user, status, count, auth):
         super().__init__(timestamp, src_ip, "ssh", count)
         self.user = user
         self.status = status
+        self.auth = auth
     
     def __str__(self):
         return f" - {self.timestamp:<24} | src_ip: {self.src_ip:<13} | type: {self.event_type:<8} | user:{self.user:<11} " \
-        f"| status: {self.status:<27} | fails: {self.count:<7} | severity: {self.find_severity()}"
+        f"| status: {self.status:<27} | fails: {self.count:<7} | authentication: {self.auth} | severity: {self.find_severity()}"
         
     @classmethod
     def from_line(cls, line: str):
-        timestamp = "Unknown"
-        user = "Unknown"
-        ip = "Unknown"
-        status = "Success"
+        pattern = re.compile(
+            r"(?P<date>[A-Za-z]{3} \d{1,2} \d{1,2}:\d{1,2}:\d{1,2}) auth-server sshd\[\d{1,4}\]: "
+            r"(?P<status>[A-Za-z]+) (?P<auth>[A-Za-z]+) for (?:invalid user )?(?P<user>\S+) "
+            r"from (?P<ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})"
+            )
+        
         count = 0
 
-        failed_words = ("Failed", "failed", "Fail", "fail")
-        ip_pattern = re.compile(r"(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})")
-        timestamp_pattern = re.compile(r"(\d{1,2}\:\d{1,2}\:\d{1,2})")
+        m = pattern.match(line)
 
-        words = line.split(" ")
-        for idx, word in enumerate(words):
-            if re.match(ip_pattern, word):
-                ip = word
-            if re.match(timestamp_pattern, word):
-                timestamp = word
-            if word == "from":
-                user = words[idx - 1]
-            for w in failed_words:
-                if w == word:
-                    status = word
+        if not m:
+            raise ValueError
+        timestamp = m.group("date")
+        ip = m.group("ip")
+        user = m.group("user")
+        status = m.group("status")
+        auth = m.group("auth")
 
-        return cls(timestamp, ip, user, status, count)
+        return cls(timestamp, ip, user, status, count, auth)
 
-    @classmethod
-    def count_failures(cls, event_list):
-        ip_counter = {}
-
-        for event in event_list:
-            if event.status.lower() in ("fail", "failed"):
-                ip = event.src_ip
-                # Search ip If exists, add 1 to its count(value)
-                # else start ip's value from 0 and add 1
-                ip_counter[ip] = ip_counter.get(ip, 0) + 1
-                event.count = ip_counter[ip]
-            else:
-                event.count = 0
+    def is_failure(self):
+        return self.status.lower() in ("fail", "failed")
 
     def find_severity(self):
         if self.count in range(4, 7):
@@ -91,7 +89,8 @@ class SSHEvent(SecurityEvent):
             "src_ip": self.src_ip,
             "user": self.user, 
             "status": self.status,
-            "count": self.count
+            "count": self.count,
+            "auth" : self.auth
         }
 
 class FirewallEvent(SecurityEvent):
@@ -119,35 +118,25 @@ class FirewallEvent(SecurityEvent):
     
     @classmethod
     def from_line(cls, line: str):
-        ip_port_pattern = re.compile(r"(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\:\d{1,5})")
-        timestamp_pattern = re.compile(
-            r"(\d{4,4}-\d{1,2}-\d{1,2}T\d{1,2}:\d{1,2}:\d{1,2}\+\d{1,2}:\d{1,2})"
-        )
-        src_ip = "Unknown"
-        src_port = "Unknown"
-        dst_ip = "Unknown"
-        dst_port = "Unknown"
-        timestamp = "Unknown"
-        stream = "Unknown"
-        action = "Unknown"
+        pattern = re.compile(
+            r"(?P<date>\d{4}-\d{1,2}-\d{1,2}T\d{1,2}:\d{1,2}:\d{1,2}\+\d{1,2}:\d{1,2}) "
+            r"fw-edge-\d{1,2} (?P<action>[A-Z]+) (?P<stream>[A-Z]+)"
+            r" (?P<src_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}):(?P<src_port>\d{1,5}) -> (?P<dst_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}):(?P<dst_port>\d{1,5}) len=\d+"
+            )
+        
         count = 0
-        is_dst = False
-        words = line.split(" ")
-        for idx, word in enumerate(words):
-            if re.match(ip_port_pattern, word):
-                ip_and_port = word.split(":")
-                if not is_dst:
-                    src_ip = ip_and_port[0]
-                    src_port = ip_and_port[1]
-                    is_dst = True
-                else:
-                    dst_ip = ip_and_port[0]
-                    dst_port = ip_and_port[1]
-            if re.match("fw-edge-01", word):
-                action = words[idx + 1]
-                stream = words[idx + 2]
-            if re.match(timestamp_pattern, word):
-                timestamp = word
+        
+        m = pattern.match(line)
+        if not m:
+            raise ValueError
+        
+        timestamp = m.group("date")
+        src_ip = m.group("src_ip")
+        src_port = m.group("src_port")
+        dst_ip = m.group("dst_ip")
+        dst_port = m.group("dst_port")
+        action = m.group("action")
+        stream = m.group("stream")
 
         return cls(
             timestamp,
@@ -160,19 +149,9 @@ class FirewallEvent(SecurityEvent):
             count
         )
 
-    @classmethod
-    def count_failures(cls, event_list):
-        ip_counter = {}
-        for event in event_list:
-            if event.action in ("DROP", "DENY"):
-                ip = event.src_ip
-                # Search source ip if exists, add 1 to its count(value)
-                # else start ip's value from 0 and add 1
-                ip_counter[ip] = ip_counter.get(ip, 0) + 1
-                event.count = ip_counter[ip]
-            else:
-                event.count = 0
-
+    def is_failure(self):
+        return self.action in ("DROP", "DENY")
+    
     def find_severity(self):
         score = 0
         if self.src_port in ("4444", "1234", "6666") or self.dst_port in ("21", "22", "23", "3389", "445"):
@@ -217,55 +196,38 @@ class WebEvent(SecurityEvent):
         self.user_agent = user_agent
 
     def __str__(self):
-        return f" - {self.timestamp:<24} | src_ip: {self.src_ip:<13} | type: {self.event_type:<8} | method: {self.method:<8} | endpoint: {self.endpoint:<25} "\
+        return f" - {self.timestamp:<24} | ip: {self.src_ip:<13} | type: {self.event_type:<8} | method: {self.method:<8} | endpoint: {self.endpoint:<25} "\
         f"| status: {self.status:<6} | User-agent: {self.user_agent} | Fails: {self.count} | severity: {self.find_severity()}"
 
     @classmethod
     def from_line(cls, line: str):
-        ip_pattern = re.compile(r"(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})")
-        status = "Unknown"
-        method = "Unknown"
-        endpoint = "Unknown"
-        timestamp = "Unknown"
-        src_ip = "Unknown"
-        user_agent = "Unknown"
+        pattern = re.compile(
+            r"(?P<ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}) - - "
+            r"\[(?P<date>\d{1,2}/[A-Za-z]{3}/\d{4}:\d{2}:\d{2}:\d{2} \+\d{4})\] "
+            r"\"(?P<method>[A-Za-z]+) (?P<endpoint>\S+) HTTP/[\d.]+\" (?P<status>\d{3}) "
+            r"\d+ \d+ms \"(?P<user_agent>\S+)\""
+            )
+
         count = 0
-        words = line.split(" ")
-        for idx, word in enumerate(words):
-            if re.match(ip_pattern, word):
-                src_ip = word
-            if re.search(r"\[", word):
-                timestamp = word.strip("[]")
-            if re.search("HTTP", word):
-                status = words[idx + 1]
 
+        m = pattern.match(line)
 
-        pieces = re.findall(r'"([^"]*)"', line)
-        try:
-            method, endpoint, _ = pieces[0].split(" ")
-            user_agent = pieces[-1]
-        except (IndexError, ValueError):
-            method = "Unknown"
-            endpoint = "Unknown"
-            user_agent = "Unknown"
+        if not m:
+            raise ValueError
+        timestamp = m.group("date")
+        src_ip = m.group("ip")
+        status = m.group("status")
+        method = m.group("method")
+        endpoint = m.group("endpoint")
+        user_agent = m.group("user_agent")
 
         return cls(
             timestamp, src_ip, status, method, endpoint, user_agent, count
         )
 
-    @classmethod
-    def count_failures(cls, event_list):
-        ip_counter = {}
-        for event in event_list:
-            if event.status in ("403", "401", "405", "429"):
-                ip = event.src_ip
-                # Search source ip if exists, add 1 to its count(value)
-                # else start ip's value from 0 and add 1
-                ip_counter[ip] = ip_counter.get(ip, 0) + 1
-                event.count = ip_counter[ip]
-            else:
-                event.count = 0
-
+    def is_failure(self):
+        return self.status in ("403", "401", "405", "404", "429")
+    
     def find_severity(self):
         score = 0
         if self.user_agent in ("python-requests/2.31.0", "curl/8.5.0"):
